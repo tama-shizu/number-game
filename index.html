@@ -1,0 +1,1804 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>駅長の暗証番号を探せ！</title>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+
+
+<!-- ============================================================
+     CSS セクション
+     CSS = ウェブページの「見た目」を担当する部分
+     色・フォント・レイアウト・アニメーションをここで設定します
+============================================================ -->
+<style>
+
+/* ===== 01. リセット・全体設定 ===== */
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    background-color: #080810;
+    color: #FFB800;
+    font-family: 'Noto Sans JP', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    gap: 10px;
+    /* クリア時に背景をフラッシュさせるための transition */
+    transition: background-color 0.3s;
+}
+
+/* ===== 02. ヘッダー ===== */
+
+.header {
+    width: 100%;
+    max-width: 640px;
+    background: linear-gradient(135deg, #002A7F, #003EB5);
+    border: 3px solid #FFB800;
+    border-radius: 4px;
+    padding: 12px 20px;
+    text-align: center;
+    position: relative;   /* 音声ボタンの基準位置にする */
+}
+
+.header-sub {
+    font-size: 11px;
+    color: #AACCFF;
+    letter-spacing: 5px;
+    margin-bottom: 4px;
+}
+
+.header h1 {
+    font-family: 'VT323', monospace;
+    font-size: 30px;
+    color: #FFD700;
+    text-shadow: 0 0 14px #FFB80099;
+    letter-spacing: 3px;
+}
+
+/* ヘッダー右上の音声 ON/OFF ボタン */
+.btn-sound {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: transparent;
+    border: 1px solid #4466AA;
+    border-radius: 3px;
+    color: #4466AA;
+    font-size: 11px;
+    padding: 3px 8px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+}
+.btn-sound:hover { border-color: #FFB800; color: #FFB800; }
+.btn-sound.muted { color: #445; border-color: #334; }
+
+/* ===== 03. 発車標メインボード ===== */
+
+.board {
+    width: 100%;
+    max-width: 640px;
+    background: #0A0A12;
+    border: 3px solid #FFB800;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+/* 発車標の「行」レイアウト（左ラベル帯 + 右コンテンツ） */
+.row {
+    display: flex;
+    border-bottom: 1px solid #1E1E2E;
+    min-height: 44px;
+}
+
+.row-label {
+    background: #002A7F;
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    width: 80px;
+    min-width: 80px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-right: 2px solid #FFB800;
+    padding: 6px 4px;
+    text-align: center;
+    line-height: 1.4;
+}
+
+.row-content {
+    flex: 1;
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+}
+
+/* ===== 04. ヒント表示エリア ===== */
+
+.hint-box {
+    padding: 16px;
+    background: #06060F;
+    border-bottom: 2px solid #FFB800;
+    text-align: center;
+}
+
+.status-msg {
+    font-size: 13px;
+    color: #888;
+    letter-spacing: 2px;
+    min-height: 20px;
+    margin-bottom: 6px;
+    transition: color 0.3s;
+}
+
+.hint-text {
+    font-size: 24px;
+    font-weight: 900;
+    min-height: 36px;
+    letter-spacing: 1px;
+    transition: color 0.3s;
+}
+
+.hint-bigger  { color: #4499FF; }
+.hint-smaller { color: #FF9944; }
+.hint-correct { color: #00EE77; text-shadow: 0 0 20px #00EE7799; }
+.hint-wait    { color: #445; }
+
+/* ===== 05. 無線メッセージパネル（新規追加）===== */
+/*
+ * 運転士や指令室からの無線メッセージ風のヒントを表示するエリア。
+ * テレタイプ端末をイメージしたデザイン。
+ */
+
+.radio-panel {
+    background: #030308;
+    border-bottom: 2px solid #1E1E2E;
+    padding: 10px 14px;
+}
+
+/* パネル上部のヘッダーバー */
+.radio-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+/*
+ * 受信インジケーター（丸いドット）
+ * 受信中は点滅、待機中は暗く表示
+ */
+.radio-indicator {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #334;          /* 待機中は暗い色 */
+    flex-shrink: 0;
+    transition: background 0.3s;
+}
+.radio-indicator.active {
+    background: #00EE77;       /* 受信中は緑に光る */
+    animation: indicatorBlink 0.4s ease-in-out infinite;
+}
+
+.radio-channel {
+    font-size: 10px;
+    color: #4466AA;
+    letter-spacing: 2px;
+}
+
+.radio-status {
+    margin-left: auto;         /* 右端に寄せる */
+    font-size: 10px;
+    color: #334;
+    letter-spacing: 2px;
+}
+.radio-status.receiving { color: #00EE77; }
+
+/* メッセージ本文 */
+.radio-message {
+    font-size: 13px;
+    color: #99BBDD;
+    letter-spacing: 1px;
+    line-height: 1.6;
+    min-height: 22px;
+    font-style: italic;
+    /* タイプライター効果でテキストが増えるため、折り返しを許可 */
+    word-break: break-all;
+}
+
+/* ===== 06. 入力エリア ===== */
+
+.input-section {
+    padding: 18px 16px;
+    background: #0A0A12;
+    border-bottom: 2px solid #1E1E2E;
+}
+
+.input-label {
+    font-size: 11px;
+    color: #556;
+    letter-spacing: 3px;
+    margin-bottom: 10px;
+    text-align: center;
+}
+
+.input-row {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+}
+
+.number-input {
+    background: #141420;
+    border: 2px solid #FFB800;
+    border-radius: 4px;
+    color: #FFD700;
+    font-family: 'VT323', monospace;
+    font-size: 40px;
+    width: 150px;
+    padding: 6px 12px;
+    text-align: center;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    -moz-appearance: textfield;
+}
+.number-input::-webkit-outer-spin-button,
+.number-input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.number-input:focus { border-color: #FFD700; box-shadow: 0 0 14px #FFB80055; }
+.number-input:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.btn-submit {
+    background: #002A7F;
+    border: 2px solid #FFB800;
+    border-radius: 4px;
+    color: #FFB800;
+    font-family: 'Noto Sans JP', sans-serif;
+    font-weight: 900;
+    font-size: 16px;
+    padding: 0 22px;
+    cursor: pointer;
+    letter-spacing: 3px;
+    transition: background 0.2s, color 0.2s, transform 0.1s;
+    white-space: nowrap;
+}
+.btn-submit:hover:not(:disabled) { background: #FFB800; color: #002A7F; }
+/* クリック時に少し縮む効果 */
+.btn-submit:active:not(:disabled) { transform: scale(0.96); }
+.btn-submit:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* ===== 07. 統計エリア（試行回数・候補範囲・評価） ===== */
+
+.stats-row {
+    display: flex;
+    border-bottom: 2px solid #1E1E2E;
+    background: #08080F;
+}
+
+.stat-item {
+    flex: 1;
+    padding: 12px 8px;
+    text-align: center;
+}
+
+.stat-divider { width: 1px; background: #1E1E2E; margin: 8px 0; }
+
+.stat-value {
+    font-family: 'VT323', monospace;
+    font-size: 38px;
+    color: #FFB800;
+    text-shadow: 0 0 8px #FFB80044;
+    display: block;
+    line-height: 1;
+    /* 数字が変わるときにスケール変化 */
+    transition: transform 0.15s;
+}
+.stat-value.bump {
+    animation: statBump 0.2s ease-out;
+}
+
+.stat-label {
+    font-size: 10px;
+    color: #445;
+    letter-spacing: 3px;
+    display: block;
+    margin-top: 2px;
+}
+
+/* ===== 08. 入力履歴エリア ===== */
+
+.history-section {
+    padding: 14px 16px;
+    min-height: 80px;
+    max-height: 180px;
+    overflow-y: auto;
+    background: #07070E;
+    border-bottom: 2px solid #1E1E2E;
+}
+
+.history-title {
+    font-size: 10px;
+    color: #334;
+    letter-spacing: 4px;
+    margin-bottom: 10px;
+    text-align: center;
+}
+
+.history-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+}
+
+.history-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 10px;
+    border-radius: 3px;
+    font-family: 'VT323', monospace;
+    font-size: 19px;
+    border: 1px solid transparent;
+    /* バッジ追加時にフェードインする */
+    animation: badgeFadeIn 0.3s ease-out;
+}
+.history-badge.bigger  { color: #4499FF; background: #4499FF11; border-color: #4499FF33; }
+.history-badge.smaller { color: #FF9944; background: #FF994411; border-color: #FF994433; }
+.history-badge.correct { color: #00EE77; background: #00EE7711; border-color: #00EE7733; }
+
+.history-section::-webkit-scrollbar       { width: 4px; }
+.history-section::-webkit-scrollbar-track { background: #1a1a2a; }
+.history-section::-webkit-scrollbar-thumb { background: #334; border-radius: 2px; }
+
+/* ===== 09. ボタンエリア ===== */
+
+.reset-section {
+    padding: 14px 16px;
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    background: #08080F;
+    flex-wrap: wrap;
+}
+
+/* 運行記録ボタン（新規追加） */
+.btn-log {
+    background: transparent;
+    border: 1px solid #4466AA;
+    border-radius: 4px;
+    color: #4466AA;
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: 13px;
+    padding: 9px 20px;
+    cursor: pointer;
+    letter-spacing: 2px;
+    transition: border-color 0.2s, color 0.2s, box-shadow 0.2s;
+}
+.btn-log:hover { border-color: #88AAFF; color: #88AAFF; box-shadow: 0 0 10px #4466AA44; }
+
+.btn-reset {
+    background: transparent;
+    border: 1px solid #334;
+    border-radius: 4px;
+    color: #556;
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: 13px;
+    padding: 9px 20px;
+    cursor: pointer;
+    letter-spacing: 2px;
+    transition: border-color 0.2s, color 0.2s, box-shadow 0.2s;
+}
+.btn-reset:hover { border-color: #FFB800; color: #FFB800; box-shadow: 0 0 10px #FFB80033; }
+
+/* ===== 10. フッター ===== */
+
+.footer {
+    font-size: 10px;
+    color: #223;
+    letter-spacing: 3px;
+    text-align: center;
+    line-height: 1.8;
+}
+
+/* ===== 11. 列車発車オーバーレイ（新規追加）===== */
+/*
+ * 正解したときに画面全体を覆うオーバーレイ演出。
+ * position: fixed で画面全体に重ねて表示する。
+ * z-index を大きくして、他のすべての要素の上に表示する。
+ */
+
+.dep-overlay {
+    position: fixed;
+    inset: 0;                   /* top/right/bottom/left を全て0にする省略形 */
+    background: rgba(0, 5, 20, 0.94);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 2000;
+    gap: 16px;
+    /* 最初は非表示（opacity: 0 + visibility: hidden で完全に隠す） */
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.4s, visibility 0.4s;
+}
+
+/* .show クラスを付けると表示される */
+.dep-overlay.show {
+    opacity: 1;
+    visibility: visible;
+}
+
+/* 横断する線（線路のイメージ） */
+.dep-track {
+    width: 90%;
+    max-width: 560px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #FFB80066, transparent);
+}
+
+/* 「解錠完了」の小さいラベル */
+.dep-label {
+    font-size: 13px;
+    color: #4499FF;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+}
+
+/* メインの「列車発車！」テキスト */
+.dep-title {
+    font-family: 'VT323', monospace;
+    /* clamp(最小, 推奨, 最大) : 画面サイズに応じてフォントサイズが変化する */
+    font-size: clamp(44px, 12vw, 88px);
+    color: #FFD700;
+    text-shadow: 0 0 30px #FFD700AA, 0 0 60px #FFB80066;
+    letter-spacing: 8px;
+    animation: titleGlow 0.6s ease-in-out infinite alternate;
+}
+
+/* 試行回数表示 */
+.dep-sub {
+    font-size: 16px;
+    color: #AACCFF;
+    letter-spacing: 4px;
+}
+
+/*
+ * オーバーレイ内の列車アニメーション
+ * 左側から右側へスライドしながら登場する
+ */
+.dep-train-wrap {
+    overflow: hidden;
+    width: 100%;
+    height: 40px;
+    position: relative;
+    margin: 8px 0;
+}
+
+.dep-train-text {
+    position: absolute;
+    left: -500px;          /* 最初は画面左外に配置 */
+    font-family: 'VT323', monospace;
+    font-size: 26px;
+    color: #FFB800;
+    text-shadow: 0 0 12px #FFB800;
+    white-space: nowrap;
+    animation: trainSlideIn 1.2s 0.5s cubic-bezier(0.2, 0, 0.5, 1) forwards;
+}
+
+/* ===== 12. 運行記録モーダル（新規追加）===== */
+/*
+ * モーダル = 画面の上に重ねて表示するウィンドウ。
+ * 背景が暗くなり、モーダルに集中させる UI パターン。
+ */
+
+.log-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.8);
+    z-index: 1500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s, visibility 0.3s;
+}
+.log-modal-backdrop.show { opacity: 1; visibility: visible; }
+
+.log-modal {
+    width: 100%;
+    max-width: 560px;
+    max-height: 80vh;
+    background: #0A0A18;
+    border: 2px solid #FFB800;
+    border-radius: 6px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    /* モーダルが開くときに少し上からスライドイン */
+    transform: translateY(-20px);
+    transition: transform 0.3s;
+}
+.log-modal-backdrop.show .log-modal { transform: translateY(0); }
+
+/* モーダルのヘッダーバー */
+.log-modal-header {
+    background: #002A7F;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 2px solid #FFB800;
+    flex-shrink: 0;
+}
+
+.log-modal-title {
+    font-family: 'VT323', monospace;
+    font-size: 22px;
+    color: #FFD700;
+    letter-spacing: 3px;
+}
+
+/* モーダルを閉じるボタン */
+.btn-close-modal {
+    background: transparent;
+    border: 1px solid #446;
+    border-radius: 3px;
+    color: #889;
+    font-size: 16px;
+    width: 28px;
+    height: 28px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+}
+.btn-close-modal:hover { border-color: #FF5555; color: #FF5555; }
+
+/* モーダルのスクロール可能なボディ部分 */
+.log-modal-body {
+    overflow-y: auto;
+    padding: 16px;
+    flex: 1;
+}
+.log-modal-body::-webkit-scrollbar       { width: 4px; }
+.log-modal-body::-webkit-scrollbar-track { background: #1a1a2a; }
+.log-modal-body::-webkit-scrollbar-thumb { background: #446; border-radius: 2px; }
+
+/* 統計サマリーエリア */
+.log-stats {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+}
+
+.log-stat-item {
+    flex: 1;
+    min-width: 80px;
+    background: #0F0F20;
+    border: 1px solid #223;
+    border-radius: 4px;
+    padding: 10px 8px;
+    text-align: center;
+}
+
+.log-stat-value {
+    font-family: 'VT323', monospace;
+    font-size: 30px;
+    color: #FFB800;
+    display: block;
+}
+
+.log-stat-label {
+    font-size: 10px;
+    color: #445;
+    letter-spacing: 2px;
+    display: block;
+    margin-top: 2px;
+}
+
+/* 記録テーブル */
+.log-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.log-table th {
+    background: #0F0F20;
+    color: #4466AA;
+    font-size: 10px;
+    letter-spacing: 2px;
+    padding: 8px 10px;
+    text-align: left;
+    border-bottom: 1px solid #223;
+}
+
+.log-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #141425;
+    color: #99AACC;
+    font-family: 'VT323', monospace;
+    font-size: 17px;
+}
+
+/* 奇数行と偶数行で背景色を交互に変える（ゼブラストライプ） */
+.log-table tr:nth-child(even) td { background: #0A0A18; }
+.log-table tr:nth-child(odd)  td { background: #08080F; }
+
+/* 評価セルの色 */
+.rating-S { color: #FFD700; }
+.rating-A { color: #00EE77; }
+.rating-B { color: #4499FF; }
+.rating-C { color: #FF9944; }
+.rating-D { color: #FF5555; }
+
+/* 記録ゼロ時のメッセージ */
+.log-empty {
+    text-align: center;
+    color: #334;
+    font-size: 13px;
+    padding: 32px 0;
+    letter-spacing: 2px;
+}
+
+/* 記録削除ボタン */
+.btn-clear-log {
+    background: transparent;
+    border: 1px solid #442222;
+    border-radius: 3px;
+    color: #664444;
+    font-size: 11px;
+    padding: 6px 14px;
+    cursor: pointer;
+    letter-spacing: 2px;
+    transition: all 0.2s;
+    margin-top: 14px;
+    display: block;
+    margin-left: auto;
+}
+.btn-clear-log:hover { border-color: #FF5555; color: #FF5555; }
+
+/* ===== 13. 画面下部の列車走行アニメーション（新規追加）===== */
+/*
+ * クリア時に画面下部を列車が通過する演出。
+ * position: fixed で画面の下部に固定表示する。
+ */
+
+#trainRunner {
+    position: fixed;
+    bottom: 24px;
+    left: 0;
+    width: 100%;
+    pointer-events: none;    /* クリックを通過させる（ゲーム操作を邪魔しない） */
+    z-index: 500;
+    overflow: hidden;
+    height: 44px;
+    opacity: 0;
+    transition: opacity 0.3s;
+}
+
+#trainRunner.active { opacity: 1; }
+
+.train-body {
+    position: absolute;
+    left: -400px;            /* 最初は画面左外に配置 */
+    font-family: 'VT323', monospace;
+    font-size: 30px;
+    color: #FFB800;
+    text-shadow: 0 0 14px #FFB800, 0 0 28px #FFB80066;
+    white-space: nowrap;
+    line-height: 44px;
+}
+
+.train-body.running {
+    animation: trainRun 4.5s ease-in forwards;
+}
+
+/* ===== 14. パーティクルエフェクト（新規追加）===== */
+/*
+ * 正解時に画面中央から粒子が飛び散るエフェクト。
+ * position: fixed で画面上の任意の座標に配置する。
+ * --tx, --ty は JavaScript から動的にセットする CSS 変数。
+ */
+
+.particle {
+    position: fixed;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 1800;
+    animation: particleFly 1.2s ease-out forwards;
+}
+
+/* ===== 15. アニメーション定義（@keyframes）===== */
+/*
+ * @keyframes ＝ アニメーションの「コマ」を定義する部分。
+ * 0% が開始、100% が終了。その間の変化が自動補完される。
+ */
+
+/* 点滅アニメーション（正解ヒントテキスト） */
+@keyframes blink {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.25; }
+}
+.anim-blink { animation: blink 0.4s ease-in-out 8; }
+
+/* 入力エラー時のフラッシュ */
+@keyframes errorFlash {
+    0%   { border-color: #FF4444; box-shadow: 0 0 14px #FF444466; }
+    100% { border-color: #FFB800; box-shadow: none; }
+}
+.anim-error { animation: errorFlash 0.5s ease-out forwards; }
+
+/* 統計数値が変わったときのバウンス */
+@keyframes statBump {
+    0%   { transform: scale(1); }
+    50%  { transform: scale(1.18); }
+    100% { transform: scale(1); }
+}
+
+/* 履歴バッジのフェードイン */
+@keyframes badgeFadeIn {
+    from { opacity: 0; transform: scale(0.7) translateY(4px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* 無線インジケーターの点滅 */
+@keyframes indicatorBlink {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.3; }
+}
+
+/* オーバーレイのタイトルグロー */
+@keyframes titleGlow {
+    from { text-shadow: 0 0 20px #FFD700AA, 0 0 40px #FFB80066; }
+    to   { text-shadow: 0 0 40px #FFD700EE, 0 0 80px #FFB800AA; }
+}
+
+/* オーバーレイ内の列車スライドイン */
+@keyframes trainSlideIn {
+    from { left: -500px; }
+    to   { left: 110%; }
+}
+
+/* 画面下部の列車走行 */
+@keyframes trainRun {
+    0%   { left: -400px; }
+    100% { left: 110vw; }
+}
+
+/* パーティクルの飛散 */
+@keyframes particleFly {
+    0%   { transform: translate(0, 0) scale(1);   opacity: 1; }
+    100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+}
+
+/* ===== 16. レスポンシブ対応（スマートフォン向け）===== */
+
+@media (max-width: 480px) {
+    body { padding: 8px; gap: 8px; }
+    .header h1  { font-size: 21px; }
+    .header-sub { letter-spacing: 2px; font-size: 10px; }
+    .number-input { font-size: 32px; width: 120px; }
+    .btn-submit   { font-size: 14px; padding: 0 14px; letter-spacing: 1px; }
+    .hint-text    { font-size: 19px; }
+    .stat-value   { font-size: 30px; }
+    .row-label    { width: 60px; min-width: 60px; font-size: 10px; }
+    .dep-title    { letter-spacing: 4px; }
+    .btn-log, .btn-reset { font-size: 12px; padding: 8px 14px; }
+}
+
+</style>
+<!-- ====== CSS セクション ここまで ====== -->
+</head>
+
+
+<body>
+
+<!-- ============================================================
+     HTML セクション
+     HTML = ウェブページの「構造」を担当する部分
+     タグ（<〇〇>～</〇〇>）を使ってパーツの配置を定義します
+============================================================ -->
+
+
+<!-- =====================================================
+     【新規】列車発車オーバーレイ
+     正解したときに画面全体を覆う演出パネル。
+     最初は非表示（opacity:0）で、JavaScript で表示する。
+===================================================== -->
+<div id="departureOverlay" class="dep-overlay">
+    <div class="dep-track"></div>
+    <div class="dep-label">■ 暗証番号 解錠完了 ■</div>
+    <div class="dep-title">列 車 発 車 ！</div>
+    <!-- id="depSub" : 試行回数を JavaScript が書き込む -->
+    <div class="dep-sub" id="depSub"></div>
+    <div class="dep-train-wrap">
+        <div class="dep-train-text">[■■][■■■■■■][■■■■■■][■■►</div>
+    </div>
+    <div class="dep-track"></div>
+</div>
+
+
+<!-- =====================================================
+     【新規】運行記録モーダル
+     過去のプレイ記録を表示するポップアップウィンドウ。
+     バックドロップ（暗い背景）とモーダル本体に分かれている。
+===================================================== -->
+<div id="logModalBackdrop" class="log-modal-backdrop" onclick="handleBackdropClick(event)">
+    <div class="log-modal">
+
+        <!-- モーダルのタイトルバー -->
+        <div class="log-modal-header">
+            <span class="log-modal-title">■ 運行記録 ■</span>
+            <button class="btn-close-modal" onclick="hideLogModal()">✕</button>
+        </div>
+
+        <!-- モーダルのコンテンツ（JavaScript が中身を書き込む） -->
+        <div class="log-modal-body" id="logModalBody">
+            <!-- renderLogModal() によって動的に内容が生成される -->
+        </div>
+
+    </div>
+</div>
+
+
+<!-- ヘッダー：ゲームタイトル -->
+<header class="header">
+    <div class="header-sub">■ EKICHO STATION SECURITY SYSTEM ■</div>
+    <h1>駅長の暗証番号を探せ！</h1>
+    <!--
+        音声 ON/OFF ボタン
+        onclick="toggleSound()" : クリックで音声の切り替え
+    -->
+    <button class="btn-sound" id="soundToggle" onclick="toggleSound()">♪ ON</button>
+</header>
+
+
+<!-- メインの発車標ボード -->
+<main class="board">
+
+    <!-- 【案内行】 -->
+    <div class="row">
+        <div class="row-label">案 内</div>
+        <div class="row-content" style="font-size:13px; color:#99AACC; letter-spacing:1px;">
+            1〜100 の暗証番号を入力して当ててください
+        </div>
+    </div>
+
+    <!-- 【ヒント表示エリア】 -->
+    <div class="hint-box">
+        <div class="status-msg" id="statusMsg">番号を入力して「決定」を押してください</div>
+        <div class="hint-text hint-wait" id="hintText">--- 入力待ち ---</div>
+    </div>
+
+    <!-- 【無線メッセージパネル（新規）】 -->
+    <div class="radio-panel">
+        <div class="radio-header">
+            <!-- id="radioIndicator" : 受信中に active クラスを付けて点滅させる -->
+            <span class="radio-indicator" id="radioIndicator"></span>
+            <span class="radio-channel">CH.1 ▶ 運転台・指令室</span>
+            <span class="radio-status" id="radioStatus">待機中</span>
+        </div>
+        <!-- id="radioMessage" : タイプライター効果でメッセージが書き込まれる -->
+        <div class="radio-message" id="radioMessage">通信待ち...</div>
+    </div>
+
+    <!-- 【入力エリア】 -->
+    <div class="input-section">
+        <div class="input-label">▼ 暗証番号を入力してください（1 ～ 100）▼</div>
+        <div class="input-row">
+            <input
+                type="number"
+                class="number-input"
+                id="numInput"
+                min="1"
+                max="100"
+                placeholder="???"
+                autocomplete="off"
+            >
+            <button class="btn-submit" id="submitBtn" onclick="checkNumber()">
+                決 定
+            </button>
+        </div>
+    </div>
+
+    <!-- 【統計エリア】試行回数・候補範囲・評価 -->
+    <div class="stats-row">
+        <div class="stat-item">
+            <span class="stat-value" id="attemptCount">0</span>
+            <span class="stat-label">試行回数</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+            <span class="stat-value">
+                <span id="rangeMin">1</span>〜<span id="rangeMax">100</span>
+            </span>
+            <span class="stat-label">候補範囲</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+            <span class="stat-value" id="ratingValue" style="font-size:26px;">--</span>
+            <span class="stat-label">評 価</span>
+        </div>
+    </div>
+
+    <!-- 【入力履歴エリア】 -->
+    <div class="history-section">
+        <div class="history-title">◆ 入力履歴 ◆</div>
+        <div class="history-list" id="historyList">
+            <span style="color:#334; font-size:13px; letter-spacing:2px;">まだ入力がありません</span>
+        </div>
+    </div>
+
+    <!-- 【ボタンエリア】運行記録ボタン + リセットボタン -->
+    <div class="reset-section">
+        <!-- 運行記録ボタン（新規） -->
+        <button class="btn-log" onclick="showLogModal()">■ 運行記録 ■</button>
+        <button class="btn-reset" onclick="resetGame()">■ リセット ■</button>
+    </div>
+
+</main>
+
+
+<!-- フッター -->
+<footer class="footer">
+    <p>EKICHO STATION ／ 駅長の暗証番号管理室</p>
+    <p>Security System v2.0 &nbsp;|&nbsp; All Rights Reserved</p>
+</footer>
+
+
+<!-- 【新規】画面下部を走る列車 -->
+<div id="trainRunner">
+    <div class="train-body" id="trainBody">
+        [■][■■■■■■■][■■■■■■■][■■■■■■■][■■►
+    </div>
+</div>
+
+<!-- ====== HTML セクション ここまで ====== -->
+
+
+<!-- ============================================================
+     JavaScript セクション
+     JavaScript = ウェブページの「動き・ロジック」を担当する部分
+     ボタンの動作、ゲームの計算、演出などをここで書きます
+============================================================ -->
+<script>
+
+/* ============================================================
+   【JS-01】ゲーム変数の宣言
+   ゲームで使うデータを入れておく「箱」を用意します
+============================================================ */
+
+let secretNumber;   // 駅長の暗証番号（正解の数字）
+let attempts;       // 試行回数のカウンター
+let history;        // 入力した数字と結果を記録する配列
+let rangeMin;       // 候補範囲の下限
+let rangeMax;       // 候補範囲の上限
+let gameOver;       // ゲームが終了したかどうか（true/false）
+
+
+/* ============================================================
+   【JS-02】Web Audio API（効果音）
+   ブラウザに内蔵されている音声合成機能を使って効果音を作ります。
+   外部の音声ファイルは不要で、JavaScript だけで音を生成します。
+
+   仕組み:
+   AudioContext（音声管理システム）
+     └ OscillatorNode（音の波形を生成）
+         └ GainNode（音量を調整）
+             └ destination（スピーカー出力）
+   各ノードを connect() でつなぐことで音が出る仕組みです。
+============================================================ */
+
+// AudioContext のインスタンスを保持する変数
+let audioCtx = null;
+
+// 音声 ON/OFF フラグ（true = ON）
+let soundEnabled = true;
+
+/*
+ * AudioContext を取得する関数
+ * モバイル（iOS）では最初のユーザー操作後でないと音が鳴らないため、
+ * この関数で「ボタン操作後に初めて AudioContext を作る」ようにします。
+ */
+function getAudioCtx() {
+    if (!audioCtx) {
+        // AudioContext の名前はブラウザによって異なるため両方に対応
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    // iOS では「suspended（停止中）」になることがあるため resume() を呼ぶ
+    if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+    return audioCtx;
+}
+
+/*
+ * 1つの音（トーン）を鳴らす基本関数
+ *
+ * 引数:
+ *   freq      : 音の高さ（周波数・単位 Hz）。数値が大きいほど高い音
+ *   startTime : 再生開始時刻（AudioContext の現在時刻からの秒数）
+ *   duration  : 音の長さ（秒）
+ *   volume    : 音量（0〜1、デフォルト 0.2）
+ *   type      : 波形の種類（'sine'=滑らか / 'square'=電子音 / 'triangle'=柔らか）
+ */
+function playTone(freq, startTime, duration, volume = 0.2, type = 'sine') {
+    const ctx = getAudioCtx();
+
+    // 音の波形を生成する「発振器（オシレーター）」を作成
+    const osc = ctx.createOscillator();
+
+    // 音量を調整する「ゲインノード」を作成
+    const gain = ctx.createGain();
+
+    // ノードをつないでスピーカーへの経路を作る
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    // 波形の種類と周波数を設定
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, startTime);
+
+    // 音量のエンベロープ（立ち上がり・立ち下がり）を設定
+    // 急に音が出ると「プチッ」というノイズが出るため、ゆっくり変化させる
+    gain.gain.setValueAtTime(0, startTime);
+    gain.gain.linearRampToValueAtTime(volume, startTime + 0.01);  // 0.01秒で音量最大に
+    gain.gain.setValueAtTime(volume, startTime + duration - 0.04);
+    gain.gain.linearRampToValueAtTime(0, startTime + duration);   // 徐々に消える
+
+    // 再生開始と終了のスケジュール登録
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.05);
+}
+
+/* --- 各シーンの効果音関数 --- */
+
+/* 決定ボタン押下時：短い電子クリック音 */
+function playBeep() {
+    if (!soundEnabled) return;
+    const now = getAudioCtx().currentTime;
+    playTone(880, now, 0.08, 0.15, 'square');
+}
+
+/* 「もっと大きい」ヒント時：上昇する2音（アップトーン） */
+function playBiggerSound() {
+    if (!soundEnabled) return;
+    const now = getAudioCtx().currentTime;
+    playTone(523, now,        0.12, 0.18, 'triangle');  // ド（C5）
+    playTone(659, now + 0.13, 0.15, 0.18, 'triangle');  // ミ（E5）上に行く
+}
+
+/* 「もっと小さい」ヒント時：下降する2音（ダウントーン） */
+function playSmallerSound() {
+    if (!soundEnabled) return;
+    const now = getAudioCtx().currentTime;
+    playTone(659, now,        0.12, 0.18, 'triangle');  // ミ（E5）
+    playTone(523, now + 0.13, 0.15, 0.18, 'triangle');  // ド（C5）下に行く
+}
+
+/* エラー時：低い警告音 */
+function playErrorSound() {
+    if (!soundEnabled) return;
+    const now = getAudioCtx().currentTime;
+    playTone(200, now,        0.15, 0.25, 'sawtooth');
+    playTone(150, now + 0.16, 0.20, 0.20, 'sawtooth');
+}
+
+/*
+ * クリア時の発車メロディ
+ * 音符定義 [周波数(Hz), 開始オフセット(秒), 長さ(秒)]
+ *
+ * 音名と周波数の対応:
+ *   C5=523Hz, D5=587Hz, E5=659Hz, G5=784Hz, A5=880Hz, C6=1047Hz
+ */
+function playClearMelody() {
+    if (!soundEnabled) return;
+    const now = getAudioCtx().currentTime;
+
+    // 発車メロディの音符リスト
+    const notes = [
+        [784,  0.00, 0.14],  // ソ（G5）
+        [1047, 0.15, 0.14],  // ド（C6）
+        [659,  0.30, 0.12],  // ミ（E5）
+        [784,  0.43, 0.12],  // ソ（G5）
+        [880,  0.56, 0.18],  // ラ（A5）
+        [784,  0.75, 0.12],  // ソ（G5）
+        [659,  0.88, 0.12],  // ミ（E5）
+        [1047, 1.01, 0.55],  // ド（C6）←最後の伸ばし音
+    ];
+
+    // 配列の各要素（音符）を順番に再生する
+    // forEach は配列の各要素に対して処理を繰り返す方法
+    notes.forEach(function([freq, offset, dur]) {
+        playTone(freq, now + offset, dur, 0.22, 'triangle');
+    });
+}
+
+/* 音声 ON/OFF 切り替え関数 */
+function toggleSound() {
+    soundEnabled = !soundEnabled;  // true ↔ false を切り替える（! は否定演算子）
+    const btn = document.getElementById('soundToggle');
+    btn.textContent = soundEnabled ? '♪ ON' : '♪ OFF';
+    // muted クラスを付けたり外したりしてボタンの見た目を変える
+    btn.classList.toggle('muted', !soundEnabled);
+}
+
+
+/* ============================================================
+   【JS-03】無線メッセージの定義（新規追加）
+   入力した数字と正解の差によって、表示するメッセージを変えます。
+   配列の中からランダムに1つ選んで表示します。
+============================================================ */
+
+const RADIO_MSGS = {
+
+    /* 最初のメッセージ（ゲーム開始時） */
+    start: [
+        "こちら指令室。暗証番号の調査を開始します。健闘を祈ります。どうぞ。",
+        "運転台より。認証システムの解読を開始してください。どうぞ。",
+        "駅長室より連絡。暗証番号は 1 番から 100 番の間にあります。どうぞ。",
+    ],
+
+    /* 大きい方向ヒント（差が大きい：40以上） */
+    biggerFar: [
+        "指令より。番号はずっと先の区間にあります。大きい数字を入力してください。どうぞ。",
+        "車掌より連絡。目標ははるか先です。もっと大きい番号を。どうぞ。",
+        "こちら運転台。まだまだ先の番号です。引き続き大きい数字で。どうぞ。",
+    ],
+
+    /* 大きい方向ヒント（差が中程度：15〜39） */
+    biggerMid: [
+        "指令より。もう少し先の区間です。大きい番号を入力してください。どうぞ。",
+        "こちら運転台。次の停車駅まで少しあります。大きい数字を試してください。どうぞ。",
+        "車掌より。まだ上の番号です。落ち着いて大きい数字を。どうぞ。",
+    ],
+
+    /* 大きい方向ヒント（差が小さい：1〜14） */
+    biggerClose: [
+        "あとわずかです！大きい番号を。慎重に。どうぞ。",
+        "次の駅は目前です。もう少し大きい番号を入力してください。どうぞ。",
+        "接近中！大きい番号でもう一押し。どうぞ。",
+    ],
+
+    /* 小さい方向ヒント（差が大きい：40以上） */
+    smallerFar: [
+        "指令より。番号は手前の区間にあります。小さい数字を入力してください。どうぞ。",
+        "こちら運転台。引き返す必要があります。もっと小さい番号で。どうぞ。",
+        "車掌より連絡。目標はずっと手前です。小さい数字を入力してください。どうぞ。",
+    ],
+
+    /* 小さい方向ヒント（差が中程度：15〜39） */
+    smallerMid: [
+        "指令より。少し手前の区間です。小さい番号を入力してください。どうぞ。",
+        "こちら運転台。少し戻る必要があります。小さい数字を試してください。どうぞ。",
+        "車掌より。まだ下の番号です。落ち着いて小さい数字を。どうぞ。",
+    ],
+
+    /* 小さい方向ヒント（差が小さい：1〜14） */
+    smallerClose: [
+        "ほぼ到着です！小さい番号を。慎重に。どうぞ。",
+        "折り返し地点は目前です。もう少し小さい番号を。どうぞ。",
+        "接近中！小さい番号でもう一押し。どうぞ。",
+    ],
+
+    /* 正解時 */
+    correct: [
+        "暗証番号を確認しました！解錠完了です。列車の発車準備完了。どうぞ！",
+        "こちら駅長室。見事です！暗証番号の一致を確認しました。発車します！",
+        "全系統確認完了！暗証番号、正しく受け付けました。発車進行！",
+    ],
+};
+
+/*
+ * 状況に応じたメッセージを選んで返す関数
+ *
+ * 引数:
+ *   type   : 'bigger' / 'smaller' / 'correct' / 'start'
+ *   guess  : 入力した数字
+ *   secret : 正解の数字
+ */
+function pickRadioMsg(type, guess, secret) {
+    let arr;
+
+    if (type === 'start') {
+        arr = RADIO_MSGS.start;
+
+    } else if (type === 'correct') {
+        arr = RADIO_MSGS.correct;
+
+    } else if (type === 'bigger') {
+        // 差（正解と入力値の距離）によってメッセージを変える
+        const diff = secret - guess;
+        if      (diff >= 40) arr = RADIO_MSGS.biggerFar;
+        else if (diff >= 15) arr = RADIO_MSGS.biggerMid;
+        else                 arr = RADIO_MSGS.biggerClose;
+
+    } else {
+        const diff = guess - secret;
+        if      (diff >= 40) arr = RADIO_MSGS.smallerFar;
+        else if (diff >= 15) arr = RADIO_MSGS.smallerMid;
+        else                 arr = RADIO_MSGS.smallerClose;
+    }
+
+    // Math.floor(Math.random() * arr.length) で 0〜(配列長-1) のランダムな整数を生成
+    return arr[Math.floor(Math.random() * arr.length)];
+}
+
+/*
+ * タイプライター効果でメッセージを1文字ずつ表示する関数
+ *
+ * 引数:
+ *   msg : 表示するメッセージ文字列
+ */
+let typewriterTimer = null;   // 前のタイマーをキャンセルするために保持
+
+function showRadioMsg(msg) {
+    const msgEl     = document.getElementById('radioMessage');
+    const indEl     = document.getElementById('radioIndicator');
+    const statusEl  = document.getElementById('radioStatus');
+
+    // 前のタイプライターが動いている場合はキャンセルする
+    if (typewriterTimer) {
+        clearInterval(typewriterTimer);
+        typewriterTimer = null;
+    }
+
+    // 受信中インジケーターをアクティブに
+    indEl.classList.add('active');
+    statusEl.textContent = '受信中...';
+    statusEl.classList.add('receiving');
+
+    // テキストを空にしてから1文字ずつ追加する
+    msgEl.textContent = '';
+    let i = 0;
+
+    // 1文字あたりの表示速度（メッセージ長に応じて調整）
+    const speed = Math.max(22, Math.min(55, 1500 / msg.length));
+
+    /*
+     * setInterval(関数, ミリ秒)
+     * → 指定したミリ秒ごとに関数を繰り返し実行する
+     * clearInterval() で止められる
+     */
+    typewriterTimer = setInterval(function () {
+        if (i < msg.length) {
+            msgEl.textContent += msg[i];
+            i++;
+        } else {
+            // 全文字表示が完了したらインジケーターを戻す
+            clearInterval(typewriterTimer);
+            typewriterTimer = null;
+            indEl.classList.remove('active');
+            statusEl.textContent = '受信完了';
+            statusEl.classList.remove('receiving');
+        }
+    }, speed);
+}
+
+
+/* ============================================================
+   【JS-04】ゲーム初期化関数
+   ゲームをリセットして最初の状態にセットアップします。
+   ページ読み込み時とリセット時に呼ばれます。
+============================================================ */
+function initGame() {
+
+    // 1〜100 のランダムな整数を生成
+    secretNumber = Math.floor(Math.random() * 100) + 1;
+
+    // デバッグ用（答えを確認したい場合はコメントを外す）
+    // console.log('【デバッグ】暗証番号 =', secretNumber);
+
+    attempts = 0;
+    history  = [];
+    rangeMin = 1;
+    rangeMax = 100;
+    gameOver = false;
+
+    refreshDisplay();
+
+    // ゲーム開始の無線メッセージを表示（少し遅延させる）
+    setTimeout(function () {
+        showRadioMsg(pickRadioMsg('start', 0, secretNumber));
+    }, 600);
+}
+
+
+/* ============================================================
+   【JS-05】画面表示リセット関数
+   HTML 上の各要素の表示を初期状態に戻します。
+============================================================ */
+function refreshDisplay() {
+
+    // ヒント欄をリセット
+    const hintEl = document.getElementById('hintText');
+    hintEl.textContent = '--- 入力待ち ---';
+    hintEl.className   = 'hint-text hint-wait';
+
+    document.getElementById('statusMsg').textContent = '番号を入力して「決定」を押してください';
+    document.getElementById('statusMsg').style.color = '';
+
+    document.getElementById('attemptCount').textContent = '0';
+    document.getElementById('rangeMin').textContent     = '1';
+    document.getElementById('rangeMax').textContent     = '100';
+
+    document.getElementById('ratingValue').textContent  = '--';
+    document.getElementById('ratingValue').style.color  = '#FFB800';
+
+    // 無線メッセージパネルをリセット
+    document.getElementById('radioMessage').textContent  = '通信待ち...';
+    document.getElementById('radioStatus').textContent   = '待機中';
+    document.getElementById('radioStatus').classList.remove('receiving');
+    document.getElementById('radioIndicator').classList.remove('active');
+
+    // 入力フィールドと決定ボタンをリセット
+    const inputEl = document.getElementById('numInput');
+    inputEl.value    = '';
+    inputEl.disabled = false;
+    document.getElementById('submitBtn').disabled = false;
+
+    // 履歴エリアをリセット
+    document.getElementById('historyList').innerHTML =
+        '<span style="color:#334; font-size:13px; letter-spacing:2px;">まだ入力がありません</span>';
+
+    // 列車走行アニメーションをリセット
+    const runner = document.getElementById('trainRunner');
+    runner.classList.remove('active');
+    document.getElementById('trainBody').classList.remove('running');
+
+    inputEl.focus();
+}
+
+
+/* ============================================================
+   【JS-06】数字チェック関数（メインのゲームロジック）
+   「決定」ボタンが押されたとき / Enter キーを押したときに実行。
+   入力値を取得して暗証番号と比較し、結果を画面に反映します。
+============================================================ */
+function checkNumber() {
+
+    if (gameOver) return;
+
+    const inputEl = document.getElementById('numInput');
+    const guess   = parseInt(inputEl.value, 10);
+
+    /* --- 入力値バリデーション --- */
+    if (isNaN(guess)) {
+        playErrorSound();
+        triggerInputError(inputEl, '数字を入力してください！');
+        return;
+    }
+    if (guess < 1 || guess > 100) {
+        playErrorSound();
+        triggerInputError(inputEl, '1 ～ 100 の数字を入力してください！');
+        return;
+    }
+
+    /* --- ボタン音 + 試行回数更新 --- */
+    playBeep();
+    attempts++;
+
+    // 試行回数の数字が変わったときにバウンスアニメーション
+    const attemptEl = document.getElementById('attemptCount');
+    attemptEl.textContent = attempts;
+    attemptEl.classList.remove('bump');
+    // クラスを一瞬外して付け直すことでアニメーションを再トリガーする
+    void attemptEl.offsetWidth;   // ← reflow を起こして animation をリセット
+    attemptEl.classList.add('bump');
+
+    inputEl.value = '';
+
+    /* --- 正解・不正解の判定 --- */
+    const hintEl = document.getElementById('hintText');
+
+    if (guess === secretNumber) {
+        /* ★ 正解 ★ */
+
+        addHistoryBadge(guess, 'correct', '★');
+
+        hintEl.textContent = '正解！ 暗証番号は ' + guess + ' でした！';
+        hintEl.className   = 'hint-text hint-correct anim-blink';
+
+        const ratingKey = showRating(attempts);
+
+        document.getElementById('statusMsg').textContent =
+            attempts + ' 回でクリア！ おめでとうございます！';
+        document.getElementById('statusMsg').style.color = '#00EE77';
+
+        document.getElementById('rangeMin').textContent = guess;
+        document.getElementById('rangeMax').textContent = guess;
+
+        inputEl.disabled = true;
+        document.getElementById('submitBtn').disabled = true;
+        gameOver = true;
+
+        // 正解の無線メッセージをすぐ表示
+        showRadioMsg(pickRadioMsg('correct', guess, secretNumber));
+
+        // 少し遅延を入れてから演出を開始（メッセージが読める時間を確保）
+        setTimeout(function () {
+            playClearMelody();          // 発車メロディ
+        }, 300);
+
+        setTimeout(function () {
+            launchParticles();          // パーティクル爆発
+            showDepartureOverlay();     // 「列車発車！」オーバーレイ
+            startTrainAnimation();      // 画面下部の列車走行
+        }, 800);
+
+        // 運行記録を保存
+        saveRecord(attempts, ratingKey, guess);
+
+    } else if (guess < secretNumber) {
+        /* 入力した数字が小さい場合 */
+
+        addHistoryBadge(guess, 'bigger', '▲');
+        playBiggerSound();
+
+        hintEl.textContent = '▲  もっと大きい番号です';
+        hintEl.className   = 'hint-text hint-bigger';
+
+        document.getElementById('statusMsg').textContent =
+            guess + ' より大きい番号を試してみてください';
+
+        if (guess + 1 > rangeMin) {
+            rangeMin = guess + 1;
+            document.getElementById('rangeMin').textContent = rangeMin;
+        }
+
+        showRadioMsg(pickRadioMsg('bigger', guess, secretNumber));
+        inputEl.focus();
+
+    } else {
+        /* 入力した数字が大きい場合 */
+
+        addHistoryBadge(guess, 'smaller', '▼');
+        playSmallerSound();
+
+        hintEl.textContent = '▼  もっと小さい番号です';
+        hintEl.className   = 'hint-text hint-smaller';
+
+        document.getElementById('statusMsg').textContent =
+            guess + ' より小さい番号を試してみてください';
+
+        if (guess - 1 < rangeMax) {
+            rangeMax = guess - 1;
+            document.getElementById('rangeMax').textContent = rangeMax;
+        }
+
+        showRadioMsg(pickRadioMsg('smaller', guess, secretNumber));
+        inputEl.focus();
+    }
+}
+
+
+/* ============================================================
+   【JS-07】評価表示関数
+   クリアにかかった試行回数をもとに S〜D の評価を表示します。
+   評価キー（文字列）を return して saveRecord に使います。
+============================================================ */
+function showRating(count) {
+    const el = document.getElementById('ratingValue');
+    let rating, color;
+
+    if      (count <= 4)  { rating = 'S'; color = '#FFD700'; }  // ゴールド
+    else if (count <= 7)  { rating = 'A'; color = '#00EE77'; }  // 緑
+    else if (count <= 12) { rating = 'B'; color = '#4499FF'; }  // 青
+    else if (count <= 18) { rating = 'C'; color = '#FF9944'; }  // オレンジ
+    else                  { rating = 'D'; color = '#FF5555'; }  // 赤
+
+    el.textContent = rating;
+    el.style.color = color;
+    return rating;  // 保存用に文字列を返す
+}
+
+
+/* ============================================================
+   【JS-08】履歴バッジ追加関数
+   入力履歴エリアに新しいバッジを追加します。
+============================================================ */
+function addHistoryBadge(number, type, icon) {
+    const listEl = document.getElementById('historyList');
+
+    if (history.length === 0) {
+        listEl.innerHTML = '';
+    }
+
+    history.push({ number: number, type: type });
+
+    const badge = document.createElement('span');
+    badge.className = 'history-badge ' + type;
+    badge.innerHTML = icon + ' <strong>' + number + '</strong>';
+    listEl.appendChild(badge);
+
+    const sectionEl = listEl.parentElement;
+    sectionEl.scrollTop = sectionEl.scrollHeight;
+}
+
+
+/* ============================================================
+   【JS-09】入力エラー処理関数
+   不正な入力があったときのエラー表示を行います。
+============================================================ */
+function triggerInputError(inputEl, message) {
+    const statusEl = document.getElementById('statusMsg');
+    statusEl.textContent = message;
+    statusEl.style.color = '#FF5555';
+
+    inputEl.classList.add('anim-error');
+
+    setTimeout(function () {
+        inputEl.classList.remove('anim-error');
+        statusEl.style.color = '';
+    }, 600);
+
+    inputEl.focus();
+    inputEl.select();
+}
+
+
+/* ============================================================
+   【JS-10】リセット関数
+============================================================ */
+function resetGame() {
+    initGame();
+}
+
+
+/* ============================================================
+   【JS-11】列車発車オーバーレイ演出（新規追加）
+   正解時に「列車発車！」オーバーレイを表示します。
+============================================================ */
+function showDepartureOverlay() {
+    const overlay = document.getElementById('departureOverlay');
+
+    // 試行回数をオーバーレイに表示
+    document.getElementById('depSub').textContent =
+        attempts + ' 回でクリア！';
+
+    // .show クラスを付けて表示する
+    overlay.classList.add('show');
+
+    // 3.5 秒後にフェードアウトして非表示にする
+    setTimeout(function () {
+        overlay.classList.remove('show');
+    }, 3500);
+}
+
+
+/* ============================================================
+   【JS-12】パーティクルエフェクト（新規追加）
+   正解時に画面中央から粒子を四方八方に飛ばします。
+============================================================ */
+function launchParticles() {
+    // パーティクルの色リスト
+    const colors = ['#FFD700', '#FFB800', '#00EE77', '#FFFFFF', '#4499FF', '#FF9944'];
+
+    // 発射元の座標（画面の中央）
+    const cx = window.innerWidth  / 2;
+    const cy = window.innerHeight / 2;
+
+    // 30個のパーティクルを生成
+    for (let i = 0; i < 30; i++) {
+
+        const p = document.createElement('div');
+        p.className = 'particle';
+
+        // 固定座標に配置
+        p.style.left = cx + 'px';
+        p.style.top  = cy + 'px';
+
+        // ランダムな色を設定
+        p.style.background = colors[Math.floor(Math.random() * colors.length)];
+
+        /*
+         * ランダムな方向と距離を計算して CSS 変数にセット
+         * Math.PI * 2 = 360度（ラジアン単位）
+         * Math.cos, Math.sin で x, y の移動量に変換
+         */
+        const angle    = Math.random() * Math.PI * 2;
+        const distance = 80 + Math.random() * 180;
+        p.style.setProperty('--tx', Math.cos(angle) * distance + 'px');
+        p.style.setProperty('--ty', Math.sin(angle) * distance + 'px');
+
+        document.body.appendChild(p);
+
+        // 1.3 秒後にパーティクル要素を削除
+        setTimeout(function () { p.remove(); }, 1300);
+    }
+}
+
+
+/* ============================================================
+   【JS-13】画面下部の列車走行アニメーション（新規追加）
+   クリア時に画面下部を列車が通過します。
+============================================================ */
+function startTrainAnimation() {
+    const runner   = document.getElementById('trainRunner');
+    const trainEl  = document.getElementById('trainBody');
+
+    // 走行クラスをリセットして再設定（再度アニメーションを動かすため）
+    trainEl.classList.remove('running');
+    void trainEl.offsetWidth;       // reflow を起こしてアニメーションリセット
+    trainEl.classList.add('running');
+
+    runner.classList.add('active'); // 表示する
+
+    // 4.8 秒後（アニメーション終了後）に非表示にする
+    setTimeout(function () {
+        runner.classList.remove('active');
+        trainEl.classList.remove('running');
+    }, 4800);
+}
+
+
+/* ============================================================
+   【JS-14】運行記録管理（新規追加）
+   localStorage を使ってプレイ履歴をブラウザに保存します。
+
+   localStorage とは:
+   ブラウザに内蔵されたミニデータベース。
+   ページを閉じても消えない（電源を切っても残る）。
+   文字列しか保存できないため、JSON.stringify / JSON.parse で
+   オブジェクトを文字列に変換して保存します。
+============================================================ */
+
+/* 記録を保存する関数 */
+function saveRecord(attemptsCount, rating, answer) {
+    /*
+     * localStorage.getItem('キー') : データを読み込む
+     * '[]' はデータが存在しない場合のデフォルト値（空の配列）
+     * JSON.parse() : JSON文字列をオブジェクトに変換
+     */
+    const records = JSON.parse(localStorage.getItem('ekichoRecords') || '[]');
+
+    // 現在の日時を取得
+    const now  = new Date();
+    const date = now.toLocaleDateString('ja-JP');
+    const time = now.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+
+    // 新しい記録を配列の先頭に追加
+    records.unshift({
+        date:     date,
+        time:     time,
+        attempts: attemptsCount,
+        rating:   rating,
+        answer:   answer,
+    });
+
+    // 最大 20 件まで保存（古い記録は削除）
+    if (records.length > 20) records.splice(20);
+
+    /*
+     * localStorage.setItem('キー', 値) : データを保存する
+     * JSON.stringify() : オブジェクトを JSON 文字列に変換
+     */
+    localStorage.setItem('ekichoRecords', JSON.stringify(records));
+}
+
+/* 運行記録モーダルを表示する関数 */
+function showLogModal() {
+    renderLogModal();   // 最新データで中身を生成する
+    document.getElementById('logModalBackdrop').classList.add('show');
+}
+
+/* 運行記録モーダルを非表示にする関数 */
+function hideLogModal() {
+    document.getElementById('logModalBackdrop').classList.remove('show');
+}
+
+/* バックドロップ（背景の暗い部分）をクリックしたら閉じる */
+function handleBackdropClick(event) {
+    if (event.target === document.getElementById('logModalBackdrop')) {
+        hideLogModal();
+    }
+}
+
+/* モーダルの中身を生成して表示する関数 */
+function renderLogModal() {
+    const body    = document.getElementById('logModalBody');
+    const records = JSON.parse(localStorage.getItem('ekichoRecords') || '[]');
+
+    // 記録がない場合は空メッセージを表示
+    if (records.length === 0) {
+        body.innerHTML = '<p class="log-empty">まだ記録がありません<br>ゲームをクリアすると記録されます</p>';
+        return;
+    }
+
+    /* --- 統計データを計算 --- */
+    const total   = records.length;
+    const best    = Math.min.apply(null, records.map(function(r) { return r.attempts; }));
+    const average = (records.reduce(function(sum, r) { return sum + r.attempts; }, 0) / total).toFixed(1);
+
+    /* --- HTML を文字列として組み立てる --- */
+
+    // 統計サマリー
+    let html = '<div class="log-stats">';
+    html +=     '<div class="log-stat-item"><span class="log-stat-value">' + total + '</span><span class="log-stat-label">総プレイ</span></div>';
+    html +=     '<div class="log-stat-item"><span class="log-stat-value">' + best  + '</span><span class="log-stat-label">最少回数</span></div>';
+    html +=     '<div class="log-stat-item"><span class="log-stat-value">' + average + '</span><span class="log-stat-label">平均回数</span></div>';
+    html += '</div>';
+
+    // 記録テーブル
+    html += '<table class="log-table">';
+    html +=   '<thead><tr>';
+    html +=     '<th>日時</th><th>回数</th><th>評価</th><th>答え</th>';
+    html +=   '</tr></thead>';
+    html +=   '<tbody>';
+
+    // 各記録を行として追加
+    records.forEach(function(r) {
+        html += '<tr>';
+        html +=   '<td>' + r.date + ' ' + r.time + '</td>';
+        html +=   '<td>' + r.attempts + ' 回</td>';
+        html +=   '<td class="rating-' + r.rating + '">' + r.rating + '</td>';
+        html +=   '<td>' + r.answer + '</td>';
+        html += '</tr>';
+    });
+
+    html +=   '</tbody>';
+    html += '</table>';
+
+    // 記録削除ボタン
+    html += '<button class="btn-clear-log" onclick="clearAllRecords()">記録をすべて削除</button>';
+
+    body.innerHTML = html;
+}
+
+/* 全記録を削除する関数 */
+function clearAllRecords() {
+    if (confirm('すべての運行記録を削除しますか？')) {
+        localStorage.removeItem('ekichoRecords');
+        renderLogModal();   // 削除後に表示を更新
+    }
+}
+
+
+/* ============================================================
+   【JS-15】キーボードイベントの設定
+   Enter キーで「決定」ボタンと同じ動作をさせます。
+   Escape キーでモーダルを閉じます。
+============================================================ */
+
+document.getElementById('numInput').addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+        checkNumber();
+    }
+});
+
+// Escape キーでモーダルを閉じる
+document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') {
+        hideLogModal();
+    }
+});
+
+
+/* ============================================================
+   【JS-16】ゲームの開始
+   ページが読み込まれたときに最初に実行される部分です。
+   initGame() を呼んでゲームをスタートします。
+============================================================ */
+initGame();
+
+</script>
+<!-- ====== JavaScript セクション ここまで ====== -->
+
+</body>
+</html>
